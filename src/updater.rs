@@ -7,7 +7,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const APP_VERSION: &str = env!("KADR_APP_VERSION");
 pub const RELEASES_API_URL: &str = "https://api.github.com/repos/Przemo320/kadr/releases/latest";
 pub const RELEASES_PAGE_URL: &str = "https://github.com/Przemo320/kadr/releases";
 const UNINSTALL_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kadr";
