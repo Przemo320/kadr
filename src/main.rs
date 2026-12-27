@@ -10,6 +10,7 @@ mod project;
 mod render;
 #[cfg(test)]
 mod tests;
+mod updater;
 mod widgets;
 mod win_chrome;
 use eframe::egui;

@@ -107,14 +107,34 @@ impl Studio {
         // Dekoracyjne bąbelki TurboTorrenta na dole tła (za kartami i nad paskiem statusu).
         draw_bubbles(&p, rc(0., 0., w, h - STATUS_H));
 
-        window_bar(ui, rc(0., 0., w, WIN_BAR_H));
+        let project_title = if self.doc.style.app.is_empty() {
+            "Bez nazwy"
+        } else {
+            &self.doc.style.app
+        };
+        let update_badge = self.latest_update.as_ref().map(|u| u.latest.as_str());
+        if window_bar(
+            ui,
+            rc(0., 0., w, WIN_BAR_H),
+            &self.logo,
+            project_title,
+            self.doc.style.demo,
+            self.dirty,
+            update_badge,
+        ) {
+            if let Some(info) = self.latest_update.clone() {
+                self.popup = Some(Popup::Update(info));
+            } else {
+                self.start_update_check(ui.ctx(), true);
+            }
+        }
         self.bar(ui, w);
 
         let pad = 16.;
         let gap = 14.;
         let l = (w * 0.215).clamp(242., 296.).round();
         let right = (w * 0.244).clamp(284., 336.).round();
-        let top = WIN_BAR_H + 62.;
+        let top = WIN_BAR_H + 54.;
         let work_h = (h - STATUS_H - 12. - top).max(160.);
         let a = rc(pad, top, l, work_h);
         let b = rc(w - pad - right, top, right, work_h);
@@ -182,38 +202,44 @@ impl Studio {
         );
     }
     fn bar(&mut self, ui: &mut Ui, w: f32) {
-        let p = ui.painter().clone();
         let y0 = WIN_BAR_H;
         let cy = y0 + 27.;
-        show_image(ui, &self.logo, rc(18., cy - 18., 36., 36.), 0);
-        tx(&p, 64., cy, "Kadr", 22., true, FG);
-        p.line_segment(
-            [pos2(138., cy - 13.), pos2(138., cy + 13.)],
-            Stroke::new(1.0_f32, LINE),
-        );
-        let title = if self.doc.style.app.is_empty() {
-            "Bez nazwy"
-        } else {
-            &self.doc.style.app
-        };
-        let name = cut(&p, title, (w - 830.).clamp(86., 260.), 14., true);
-        tx(&p, 156., cy, &name, 14., true, FG);
-        let x = 156. + p.layout_no_wrap(name, font(14., true), FG).size().x + 12.;
-        if self.doc.style.demo {
-            card(&p, rc(x, cy - 12., 76., 24.), 9, ACTIVE, LINE);
-            center(&p, pos2(x + 38., cy), "Przykład", 11.5, true, TEXT);
-        }
-        if self.dirty {
-            p.circle_filled(
-                pos2(x + if self.doc.style.demo { 90. } else { 4. }, cy),
-                3.5,
-                ACC,
-            );
-        }
         let ctx = ui.ctx().clone();
-        let by = cy - 21.;
+        let by = cy - 20.;
+
+        // Lewa strona: przycisk sprawdzania aktualizacji na GitHub (nagłówek marki jest teraz w pasku okna jak w TurboTorrent).
+        let upd_label = if let Some(ref u) = self.latest_update {
+            format!("Aktualizuj ({})", u.latest)
+        } else if self.update_rx.is_some() {
+            "Sprawdzanie…".into()
+        } else {
+            "Sprawdź aktualizacje".into()
+        };
+        let upd_w = if self.latest_update.is_some() {
+            174.
+        } else {
+            188.
+        };
+        if button(
+            ui,
+            rc(16., by + 3., upd_w, 34.),
+            "check-updates",
+            &upd_label,
+            "replace",
+            self.latest_update.is_some(),
+        )
+        .on_hover_text("Sprawdź najnowszą wersję na GitHub Releases")
+        .clicked()
+        {
+            if let Some(info) = self.latest_update.clone() {
+                self.popup = Some(Popup::Update(info));
+            } else {
+                self.start_update_check(&ctx, true);
+            }
+        }
+
         let x = w - 506.;
-        if button(ui, rc(x, by, 94., 42.), "new", "Nowy", "add", false)
+        if button(ui, rc(x, by, 94., 40.), "new", "Nowy", "add", false)
             .on_hover_text("Nowy projekt   Ctrl+N")
             .clicked()
         {
@@ -221,7 +247,7 @@ impl Studio {
         }
         if button(
             ui,
-            rc(x + 102., by, 104., 42.),
+            rc(x + 102., by, 104., 40.),
             "open",
             "Otwórz",
             "folder",
@@ -234,7 +260,7 @@ impl Studio {
         }
         if button(
             ui,
-            rc(x + 214., by, 104., 42.),
+            rc(x + 214., by, 104., 40.),
             "save",
             "Zapisz",
             "save",
@@ -249,7 +275,7 @@ impl Studio {
         }
         if button(
             ui,
-            rc(w - 178., by, 162., 42.),
+            rc(w - 178., by, 162., 40.),
             "export",
             "Eksportuj PNG",
             "out",

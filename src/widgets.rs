@@ -19,7 +19,7 @@ pub const BLACK: Color32 = col(0x0E1409);
 pub const ACTIVE: Color32 = col(0x203517);
 pub const CLOSE_RED: Color32 = col(0xD93848);
 
-pub const WIN_BAR_H: f32 = 38.0;
+pub const WIN_BAR_H: f32 = 46.0;
 pub const STATUS_H: f32 = 36.0;
 
 pub const fn col(n: u32) -> Color32 {
@@ -144,8 +144,16 @@ pub fn draw_bubbles(p: &Painter, full: Rect) {
         cp.circle_filled(pos2(cx, row2_y), r, BUBBLE);
     }
 }
-/// Niestandardowy pasek okna (minimalizuj / maksymalizuj / zamknij) w stylu TurboTorrenta.
-pub fn window_bar(ui: &mut Ui, r: Rect) {
+/// Ujednolicony pasek okna w stylu TurboTorrent: ikona + Kadr | nazwa + v1.0.0 (+ opcjonalnie Przykład) oraz przyciski okna.
+pub fn window_bar(
+    ui: &mut Ui,
+    r: Rect,
+    logo: &TextureHandle,
+    project_name: &str,
+    demo: bool,
+    dirty: bool,
+    update_ver: Option<&str>,
+) -> bool {
     let p = ui.painter().clone();
     p.rect_filled(r, 0, BG);
 
@@ -153,7 +161,7 @@ pub fn window_bar(ui: &mut Ui, r: Rect) {
     let btn_w = 34.0;
     let btn_h = 28.0;
     let gap = 6.0;
-    let controls_w = btn_w * 3.0 + gap * 2.0 + 16.0;
+    let controls_w = btn_w * 3.0 + gap * 2.0 + 18.0;
     let drag_rect = rc(r.left(), r.top(), (r.width() - controls_w).max(0.0), r.height());
     let drag = ui.interact(drag_rect, Id::new("win-drag"), Sense::click_and_drag());
     if drag.drag_started_by(PointerButton::Primary) {
@@ -164,7 +172,83 @@ pub fn window_bar(ui: &mut Ui, r: Rect) {
             .send_viewport_cmd(ViewportCommand::Maximized(!maximized));
     }
 
-    let y = r.top() + 6.0;
+    // Lewa strona: identyczne proporcje jak w TurboTorrent (ikona 28x28 + nazwa + separator + projekt + v1.0.0).
+    let cy = r.center().y;
+    let icon_r = rc(r.left() + 18.0, cy - 14.0, 28.0, 28.0);
+    Image::new((logo.id(), icon_r.size()))
+        .corner_radius(8)
+        .paint_at(ui, icon_r);
+    let brand_x = icon_r.right() + 9.0;
+    tx(&p, brand_x, cy, "Kadr", 17.5, true, FG);
+    let brand_w = p
+        .layout_no_wrap("Kadr".into(), font(17.5, true), FG)
+        .size()
+        .x;
+    let div_x = brand_x + brand_w + 12.0;
+    p.line_segment(
+        [pos2(div_x, cy - 10.0), pos2(div_x, cy + 10.0)],
+        Stroke::new(1.0_f32, LINE),
+    );
+    let name_x = div_x + 12.0;
+    let shown = cut(&p, project_name, (r.width() - 560.0).clamp(80.0, 240.0), 13.0, true);
+    tx(&p, name_x, cy, &shown, 13.0, true, FG);
+    let mut cur_x = name_x
+        + p.layout_no_wrap(shown, font(13.0, true), FG).size().x
+        + 10.0;
+
+    let mut badge_clicked = false;
+    let ver_txt = format!("v{}", crate::updater::APP_VERSION);
+    let ver_w = p
+        .layout_no_wrap(ver_txt.clone(), font(11.5, true), MUTE)
+        .size()
+        .x
+        + 18.0;
+    let ver_r = rc(cur_x, cy - 11.0, ver_w, 22.0);
+    let ver_resp = hit(ui, ver_r, "win-ver-badge").on_hover_text("Sprawdź aktualizacje na GitHub");
+    card(
+        &p,
+        ver_r,
+        9,
+        if ver_resp.hovered() { HOVER } else { ACTIVE },
+        if update_ver.is_some() || ver_resp.hovered() {
+            ACC
+        } else {
+            LINE
+        },
+    );
+    center(&p, ver_r.center(), &ver_txt, 11.5, true, if update_ver.is_some() { ACC } else { MUTE });
+    if ver_resp.clicked() {
+        badge_clicked = true;
+    }
+    cur_x = ver_r.right() + 8.0;
+
+    if demo {
+        let dr = rc(cur_x, cy - 11.0, 68.0, 22.0);
+        card(&p, dr, 9, ACTIVE, LINE);
+        center(&p, dr.center(), "Przykład", 11.0, true, TEXT);
+        cur_x = dr.right() + 8.0;
+    }
+    if dirty {
+        p.circle_filled(pos2(cur_x + 2.0, cy), 3.5, ACC);
+        cur_x += 12.0;
+    }
+    if let Some(new_v) = update_ver {
+        let up_txt = format!("Nowa wersja {new_v}");
+        let up_w = p
+            .layout_no_wrap(up_txt.clone(), font(11.0, true), BLACK)
+            .size()
+            .x
+            + 18.0;
+        let ur = rc(cur_x, cy - 11.0, up_w, 22.0);
+        let uresp = hit(ui, ur, "win-upd-badge");
+        card(&p, ur, 9, if uresp.hovered() { ACC_GLOW } else { ACC }, ACC);
+        center(&p, ur.center(), &up_txt, 11.0, true, BLACK);
+        if uresp.clicked() {
+            badge_clicked = true;
+        }
+    }
+
+    let y = cy - btn_h * 0.5;
     let bx = r.right() - 16.0 - (btn_w * 3.0 + gap * 2.0);
     let specs = [
         ("win-min", bx, "min", "Minimalizuj"),
@@ -237,6 +321,7 @@ pub fn window_bar(ui: &mut Ui, r: Rect) {
             }
         }
     }
+    badge_clicked
 }
 pub fn texture(ctx: &Context, name: &str, img: &tiny_skia::Pixmap) -> TextureHandle {
     let buf = ColorImage::from_rgba_premultiplied(

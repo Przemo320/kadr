@@ -24,6 +24,7 @@ pub enum Popup {
     Export(bool),
     Waiting(Receiver<Res<PathBuf>>),
     Done(PathBuf),
+    Update(crate::updater::UpdateInfo),
     Error(String),
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,6 +63,8 @@ pub struct Studio {
     pub icon_hex_text: String,
     pub icon_hex_last: u32,
     pub templates_expanded: bool,
+    pub update_rx: Option<(bool, Receiver<Result<crate::updater::UpdateInfo, String>>)>,
+    pub latest_update: Option<crate::updater::UpdateInfo>,
     allow_close: bool,
     splash_start: Option<Instant>,
     chrome_applied: bool,
@@ -102,6 +105,8 @@ impl Studio {
             icon_hex_text: format!("#{icon_hex_last:06X}"),
             icon_hex_last,
             templates_expanded: false,
+            update_rx: None,
+            latest_update: None,
             allow_close: false,
             splash_start: None,
             chrome_applied: false,
@@ -116,9 +121,21 @@ impl Studio {
         self.pick_rx = Some((target, rx));
         self.notice("Kliknij piksel na ekranie (Esc / PPM — anuluj)");
     }
+    pub fn start_update_check(&mut self, ctx: &Context, show_modal: bool) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        let c = ctx.clone();
+        let rx = crate::updater::spawn_check(move || c.request_repaint());
+        self.update_rx = Some((show_modal, rx));
+        if show_modal {
+            self.notice("Sprawdzanie aktualizacji na GitHub…");
+        }
+    }
     pub fn new_with_splash(ctx: &Context) -> Self {
         let mut s = Self::new(ctx);
         s.splash_start = Some(Instant::now());
+        s.start_update_check(ctx, false);
         s
     }
     pub fn notice(&mut self, s: impl Into<String>) {
@@ -538,6 +555,46 @@ impl Studio {
                             ui.label("Renderuję pliki PNG w pełnej rozdzielczości…");
                         });
                     }
+                    Popup::Update(info) => {
+                        title(
+                            ui,
+                            if info.available {
+                                "Dostępna aktualizacja Kadr"
+                            } else {
+                                "Sprawdzanie aktualizacji"
+                            },
+                        );
+                        ui.label(format!(
+                            "Obecna wersja: v{}   →   Najnowsza na GitHub: {}",
+                            info.current, info.latest
+                        ));
+                        ui.add_space(6.);
+                        if info.available {
+                            ui.label(
+                                RichText::new("Pobierz nowy instalator lub wersję Portable z GitHub Releases.")
+                                    .color(ACC),
+                            );
+                        } else {
+                            ui.label("Masz już najnowszą dostępną wersję programu.");
+                        }
+                        if !info.notes.is_empty() {
+                            ui.add_space(6.);
+                            ScrollArea::vertical().max_height(180.).show(ui, |ui| {
+                                ui.label(RichText::new(&info.notes).size(12.5).color(MUTE));
+                            });
+                        }
+                        let (a, b) = actions(
+                            ui,
+                            "Zamknij",
+                            if info.available {
+                                "Pobierz z GitHub"
+                            } else {
+                                "Otwórz Releases"
+                            },
+                        );
+                        keep = !a;
+                        proceed = b;
+                    }
                     Popup::Export(one) => {
                         title(ui, "Eksport do Google Play");
                         let r = ui.allocate_space(vec2(modal_w, 40.)).1;
@@ -681,6 +738,9 @@ impl Studio {
                     }
                 }
                 Popup::Done(dir) if proceed => dialog::folder(&dir)?,
+                Popup::Update(info) if proceed => {
+                    crate::updater::open_release_page(&info.html_url);
+                }
                 Popup::Export(_) if proceed => {
                     if let Some(out) = dialog::pick(Pick::Folder)?.pop() {
                         let (send, recv) = mpsc::channel();
@@ -742,6 +802,34 @@ impl Studio {
                 Err(mpsc::TryRecvError::Empty) => {
                     self.pick_rx = Some((target, rx));
                     ctx.request_repaint_after(Duration::from_millis(80));
+                }
+            }
+        }
+        if let Some((show_modal, rx)) = self.update_rx.take() {
+            match rx.try_recv() {
+                Ok(Ok(info)) => {
+                    if info.available {
+                        self.latest_update = Some(info.clone());
+                        if !show_modal {
+                            self.notice(format!("Dostępna nowa wersja Kadr: {}", info.latest));
+                        }
+                    } else if show_modal {
+                        self.notice(format!("Masz najnowszą wersję (v{})", info.current));
+                    }
+                    if show_modal {
+                        self.popup = Some(Popup::Update(info));
+                    }
+                    ctx.request_repaint();
+                }
+                Ok(Err(e)) => {
+                    if show_modal {
+                        self.popup = Some(Popup::Error(e));
+                    }
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {}
+                Err(mpsc::TryRecvError::Empty) => {
+                    self.update_rx = Some((show_modal, rx));
+                    ctx.request_repaint_after(Duration::from_millis(120));
                 }
             }
         }
