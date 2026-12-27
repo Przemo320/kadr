@@ -1,0 +1,85 @@
+﻿KADR 1.0   /   Grafiki do Google Play
+Windows 10 lub 11, 64-bitowy procesor x86-64
+
+Rozpakuj ZIP i uruchom Kadr.exe. Program działa lokalnie i nie wymaga
+instalacji Rusta ani konta. Wymaga działającego sterownika OpenGL.
+Plik wykonywalny nie ma podpisu cyfrowego.
+
+PIERWSZA SERIA
+1. Obejrzyj przykładowy projekt Sonora. Kliknij Nowy, aby zacząć od zera.
+   Jeśli wczytasz własne pliki bezpośrednio w przykładzie, zastąpią jego
+   obrazy i podpisy. Wybrany szablon i kolory zostaną zachowane.
+2. Wpisz nazwę aplikacji. Kliknij Dodaj ikonę i wybierz najlepiej kwadratowy
+   obraz. W zakładce Ikona możesz ustawić margines lub własny kolor tła.
+3. Kliknij Dodaj zrzuty, aby zaznaczyć kilka plików jednocześnie.
+   Możesz też przeciągać pliki do okna. W trybie telefonu przy pustym polu
+   ikony pierwszy kwadratowy obraz trafi do tego pola. Dla kwadratowego
+   zrzutu telefonu użyj przycisku Dodaj zrzuty.
+4. Klikaj miniatury po lewej. Edytuj nagłówek i podpis po prawej.
+   Strzałki przy miniaturach zmieniają kolejność. Dwie przeciwne strzałki
+   w panelu po prawej podmieniają wybrany obraz z zachowaniem podpisu.
+5. Przyciskiem Edytuj wszystkie podpisy (Ctrl+T) otworzysz tabelę.
+   Możesz wkleić dwie kolumny z arkusza albo tekst w poniższym układzie.
+
+   Aktualne kursy | Sprawdzaj wartości ulubionych walut
+   Przelicznik | Zmień walutę jednym dotknięciem
+   Historia | Porównuj kursy z wybranych dni
+
+   Wklejanie całej listy zaczyna się od pierwszego zrzutu. Każdy wiersz
+   to jeden ekran. Nadmiarowe wiersze są pomijane. Kliknij Zastosuj podpisy.
+6. Wybierz szablon, krój pisma i kolor. Z ikony dobierze kolor do Twojej
+   aplikacji. Domyślny przywróci kolor szablonu. Ustawienia są wspólne
+   dla serii i banera. W mniejszym oknie przewijaj panele kółkiem myszy.
+7. W zakładce Baner wpisz krótki slogan i wskaż numer ekranu lub wyłącz
+   pokazywanie zrzutu. Sprawdź czytelność tekstu i kadrowanie.
+8. Wybierz Eksportuj PNG, następnie Cały zestaw lub Tylko bieżąca grafika.
+   Wskaż lokalizację. Program utworzy w niej osobny folder i nie nadpisze
+   poprzednich eksportów. Brakujące elementy zostaną pominięte.
+9. W Google Play Console otwórz główne informacje o aplikacji i sekcję
+   Grafika. Prześlij odpowiednie pliki PNG do pól ikony, grafiki i zrzutów.
+   Kadr nie loguje się na konto Google i nie publikuje plików automatycznie.
+10. Zapisz projekt jako .kadr, aby wrócić do edycji. Plik przechowuje
+    ustawienia i pełne oryginalne obrazy razem z ich metadanymi. Traktuj
+    go tak samo jak źródłowe zrzuty. Do sklepu trafiają tylko pliki PNG.
+
+FORMATY EKSPORTU
+Ikona         512 × 512     PNG RGBA, maksymalnie 1024 KB
+Baner        1024 × 500     PNG RGB
+Telefon      1080 × 1920    PNG RGB, pion
+Telefon      1920 × 1080    PNG RGB, poziom
+Wear OS       512 × 512     PNG RGB, sam interfejs zegarka
+
+Dla Wear OS wybierz ten tryb przed importem. Użyj osobnego projektu
+i autentycznych kwadratowych zrzutów bez przezroczystości oraz maski.
+Tryb dotyczy całej serii i pomija ramki oraz podpisy. Zapisane teksty
+pozostają dostępne po powrocie do formatu telefonu.
+
+PRZED PUBLIKACJĄ
+• Użyj prawdziwych ekranów swojej aplikacji. Usuń prywatne powiadomienia.
+• Pokaż główne funkcje na pierwszych ekranach. Sprawdź, czy napisy nie
+  przesłaniają treści i czy ramka nie zakrywa elementów w rogach ekranu.
+• Używaj krótkich opisów. Unikaj cen, rankingów i wezwań do pobrania.
+• W ofercie przygotuj łącznie przynajmniej dwa zrzuty. Dla aplikacji
+  na telefon warto przygotować przynajmniej cztery. Kadr pozwoli też
+  wyeksportować jeden element na potrzeby aktualizacji istniejącej oferty.
+• Format plików nie gwarantuje akceptacji treści przez Google.
+• Aktualne wytyczne Google Play znajdziesz pod adresem
+  https://support.google.com/googleplay/android-developer/answer/9866151?hl=pl
+
+SKRÓTY
+Ctrl+N                Nowy projekt
+Ctrl+O                Otwórz projekt
+Ctrl+S                Zapisz
+Ctrl+Shift+S          Zapisz jako
+Ctrl+T                Edytuj wszystkie podpisy
+Ctrl+E                Eksportuj PNG
+Strzałki lewo/prawo   Poprzedni lub następny zrzut poza polem tekstowym
+Esc                   Wyjdź z powiększenia lub zamknij okno dialogowe
+
+OGRANICZENIA
+• Import PNG, JPG, WebP, BMP i ICO. Do 8 zrzutów na projekt i osobna ikona.
+• Do 32 MB i 18 megapikseli na plik, do 76 megapikseli w projekcie.
+• Maksymalnie 80 znaków nagłówka i 140 znaków podpisu. Długie napisy
+  ulegają zmniejszeniu. Czcionki obsługują polskie znaki. Nie wszystkie
+  symbole i emoji są dostępne.
+• Podgląd jest skalowany. Ostateczną ostrość oceń na plikach PNG.

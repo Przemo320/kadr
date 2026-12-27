@@ -1,0 +1,27 @@
+# Produkty kompilacji Rust
+/target/
+/installer/target/
+/dist/
+target/
+
+# Pliki wykonywalne i debugowe
+*.exe
+*.pdb
+*.res
+*.o
+
+# Projekty i pliki lokalne użytkownika
+*.kadr
+
+# Klucze i certyfikaty podpisywania (nigdy nie commituj!)
+*.pfx
+*.p12
+*.key
+*.cer
+
+# IDE / system
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,27 @@
+[package]
+name = "kadr-installer"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "kadr-packager"
+path = "src/bin/kadr_packager.rs"
+
+[[bin]]
+name = "kadr-setup"
+path = "src/bin/kadr_setup.rs"
+
+[[bin]]
+name = "kadr-portable"
+path = "src/bin/kadr_portable.rs"
+
+[dependencies]
+sha2 = "0.10"
+hex = "0.4"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
