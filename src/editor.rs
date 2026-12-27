@@ -228,7 +228,7 @@ impl Studio {
             "replace",
             self.latest_update.is_some(),
         )
-        .on_hover_text("Sprawdź najnowszą wersję na GitHub Releases")
+        .on_hover_text("Sprawdź i zainstaluj aktualizację w aplikacji")
         .clicked()
         {
             if let Some(info) = self.latest_update.clone() {

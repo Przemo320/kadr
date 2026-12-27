@@ -65,6 +65,8 @@ pub struct Studio {
     pub templates_expanded: bool,
     pub update_rx: Option<(bool, Receiver<Result<crate::updater::UpdateInfo, String>>)>,
     pub latest_update: Option<crate::updater::UpdateInfo>,
+    pub install_rx: Option<Receiver<crate::updater::InstallProgress>>,
+    pub install_state: Option<crate::updater::InstallProgress>,
     allow_close: bool,
     splash_start: Option<Instant>,
     chrome_applied: bool,
@@ -107,6 +109,8 @@ impl Studio {
             templates_expanded: false,
             update_rx: None,
             latest_update: None,
+            install_rx: None,
+            install_state: None,
             allow_close: false,
             splash_start: None,
             chrome_applied: false,
@@ -131,6 +135,18 @@ impl Studio {
         if show_modal {
             self.notice("Sprawdzanie aktualizacji na GitHub…");
         }
+    }
+    pub fn start_update_install(&mut self, ctx: &Context, info: crate::updater::UpdateInfo) {
+        if self.install_rx.is_some() {
+            return;
+        }
+        self.install_state = Some(crate::updater::InstallProgress::Downloading {
+            done: 0,
+            total: info.asset_size,
+        });
+        let c = ctx.clone();
+        let rx = crate::updater::spawn_install(info, move || c.request_repaint());
+        self.install_rx = Some(rx);
     }
     pub fn new_with_splash(ctx: &Context) -> Self {
         let mut s = Self::new(ctx);
@@ -556,9 +572,15 @@ impl Studio {
                         });
                     }
                     Popup::Update(info) => {
+                        let busy = self
+                            .install_state
+                            .as_ref()
+                            .is_some_and(|s| s.is_busy());
                         title(
                             ui,
-                            if info.available {
+                            if busy {
+                                "Aktualizowanie Kadr"
+                            } else if info.available {
                                 "Dostępna aktualizacja Kadr"
                             } else {
                                 "Sprawdzanie aktualizacji"
@@ -569,31 +591,132 @@ impl Studio {
                             info.current, info.latest
                         ));
                         ui.add_space(6.);
-                        if info.available {
-                            ui.label(
-                                RichText::new("Pobierz nowy instalator lub wersję Portable z GitHub Releases.")
-                                    .color(ACC),
-                            );
+                        if let Some(st) = self.install_state.clone() {
+                            match st {
+                                crate::updater::InstallProgress::Downloading { done, total } => {
+                                    let frac = if total > 0 {
+                                        (done as f32 / total as f32).clamp(0.0, 1.0)
+                                    } else {
+                                        0.0
+                                    };
+                                    let label = if total > 0 {
+                                        format!(
+                                            "Pobieranie aktualizacji… {:.1} / {:.1} MB",
+                                            done as f64 / 1_048_576.0,
+                                            total as f64 / 1_048_576.0
+                                        )
+                                    } else {
+                                        format!(
+                                            "Pobieranie aktualizacji… {:.1} MB",
+                                            done as f64 / 1_048_576.0
+                                        )
+                                    };
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label(label);
+                                    });
+                                    ui.add_space(6.);
+                                    ui.add(
+                                        ProgressBar::new(frac)
+                                            .desired_width(modal_w)
+                                            .fill(ACC),
+                                    );
+                                    ui.add_space(4.);
+                                    ui.label(
+                                        RichText::new("Po pobraniu aplikacja sama się zaktualizuje i uruchomi ponownie.")
+                                            .size(12.)
+                                            .color(MUTE),
+                                    );
+                                }
+                                crate::updater::InstallProgress::Verifying => {
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label("Weryfikacja sumy kontrolnej SHA-256…");
+                                    });
+                                    ui.add_space(6.);
+                                    ui.add(ProgressBar::new(0.86).desired_width(modal_w).fill(ACC));
+                                }
+                                crate::updater::InstallProgress::Extracting => {
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label("Rozpakowywanie nowej wersji…");
+                                    });
+                                    ui.add_space(6.);
+                                    ui.add(ProgressBar::new(0.93).desired_width(modal_w).fill(ACC));
+                                }
+                                crate::updater::InstallProgress::Installing => {
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label("Podmienianie pliku i restart…");
+                                    });
+                                    ui.add_space(6.);
+                                    ui.add(ProgressBar::new(0.99).desired_width(modal_w).fill(ACC));
+                                }
+                                crate::updater::InstallProgress::Done(_) => {
+                                    ui.label(
+                                        RichText::new("Zainstalowano! Uruchamianie nowej wersji…")
+                                            .color(ACC),
+                                    );
+                                }
+                                crate::updater::InstallProgress::Error(err) => {
+                                    ui.label(RichText::new(err).color(col(0xffb193)));
+                                    let (a, b) = actions(ui, "Zamknij", "Spróbuj ponownie");
+                                    keep = !a;
+                                    proceed = b;
+                                    if keep && !proceed && ui.button("Otwórz na GitHub (ręcznie)").clicked() {
+                                        crate::updater::open_release_page(&info.html_url);
+                                    }
+                                }
+                            }
                         } else {
-                            ui.label("Masz już najnowszą dostępną wersję programu.");
-                        }
-                        if !info.notes.is_empty() {
-                            ui.add_space(6.);
-                            ScrollArea::vertical().max_height(180.).show(ui, |ui| {
-                                ui.label(RichText::new(&info.notes).size(12.5).color(MUTE));
-                            });
-                        }
-                        let (a, b) = actions(
-                            ui,
-                            "Zamknij",
                             if info.available {
-                                "Pobierz z GitHub"
+                                if info.asset_url.is_some() {
+                                    let mb = info.asset_size as f64 / 1_048_576.0;
+                                    let sz = if info.asset_size > 0 {
+                                        format!(" ({mb:.1} MB)")
+                                    } else {
+                                        String::new()
+                                    };
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "Kliknij „Aktualizuj teraz”, aby automatycznie pobrać{sz}, zweryfikować SHA-256 i zrestartować aplikację."
+                                        ))
+                                        .color(ACC),
+                                    );
+                                } else {
+                                    ui.label(
+                                        RichText::new("To wydanie nie ma paczki Portable do auto-aktualizacji.")
+                                            .color(col(0xffcc84)),
+                                    );
+                                }
+                                if self.dirty {
+                                    ui.add_space(4.);
+                                    ui.label(
+                                        RichText::new("Uwaga: masz niezapisane zmiany — zapisz projekt przed restartem.")
+                                            .size(12.5)
+                                            .color(col(0xffcc84)),
+                                    );
+                                }
                             } else {
+                                ui.label("Masz już najnowszą dostępną wersję programu.");
+                            }
+                            if !info.notes.is_empty() {
+                                ui.add_space(6.);
+                                ScrollArea::vertical().max_height(180.).show(ui, |ui| {
+                                    ui.label(RichText::new(&info.notes).size(12.5).color(MUTE));
+                                });
+                            }
+                            let yes_lbl = if info.available && info.asset_url.is_some() {
+                                "Aktualizuj teraz"
+                            } else if info.available {
                                 "Otwórz Releases"
-                            },
-                        );
-                        keep = !a;
-                        proceed = b;
+                            } else {
+                                "Sprawdź ponownie"
+                            };
+                            let (a, b) = actions(ui, "Zamknij", yes_lbl);
+                            keep = !a;
+                            proceed = b;
+                        }
                     }
                     Popup::Export(one) => {
                         title(ui, "Eksport do Google Play");
@@ -718,10 +841,18 @@ impl Studio {
                     }
                 }
             });
-        if modal.should_close() && !matches!(popup, Popup::Waiting(_)) {
+        let install_busy = self
+            .install_state
+            .as_ref()
+            .is_some_and(|s| s.is_busy());
+        if modal.should_close() && !matches!(popup, Popup::Waiting(_)) && !install_busy {
+            self.install_state = None;
             return;
         }
         if !keep {
+            if !install_busy {
+                self.install_state = None;
+            }
             return;
         }
         let result = (|| -> Res<()> {
@@ -739,7 +870,15 @@ impl Studio {
                 }
                 Popup::Done(dir) if proceed => dialog::folder(&dir)?,
                 Popup::Update(info) if proceed => {
-                    crate::updater::open_release_page(&info.html_url);
+                    if info.available && info.asset_url.is_some() {
+                        self.start_update_install(ctx, info.clone());
+                        self.popup = Some(Popup::Update(info));
+                    } else if info.available {
+                        crate::updater::open_release_page(&info.html_url);
+                    } else {
+                        self.install_state = None;
+                        self.start_update_check(ctx, true);
+                    }
                 }
                 Popup::Export(_) if proceed => {
                     if let Some(out) = dialog::pick(Pick::Folder)?.pop() {
@@ -850,8 +989,48 @@ impl Studio {
                 })
             });
         }
+        if let Some(rx) = self.install_rx.take() {
+            let mut keep_rx = true;
+            let mut relaunch_path = None;
+            loop {
+                match rx.try_recv() {
+                    Ok(st) => {
+                        if let crate::updater::InstallProgress::Done(ref p) = st {
+                            relaunch_path = Some(p.clone());
+                            keep_rx = false;
+                        } else if matches!(st, crate::updater::InstallProgress::Error(_)) {
+                            keep_rx = false;
+                        }
+                        self.install_state = Some(st);
+                        ctx.request_repaint();
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        keep_rx = false;
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Empty) => break,
+                }
+            }
+            if keep_rx {
+                self.install_rx = Some(rx);
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            if let Some(new_exe) = relaunch_path {
+                match crate::updater::relaunch(&new_exe) {
+                    Ok(()) => {
+                        self.allow_close = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    Err(e) => {
+                        self.install_state = Some(crate::updater::InstallProgress::Error(e));
+                    }
+                }
+            }
+        }
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if matches!(self.popup, Some(Popup::Waiting(_))) {
+            if matches!(self.popup, Some(Popup::Waiting(_)))
+                || self.install_state.as_ref().is_some_and(|s| s.is_busy())
+            {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose)
             } else if self.dirty {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);

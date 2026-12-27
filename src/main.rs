@@ -15,6 +15,7 @@ mod widgets;
 mod win_chrome;
 use eframe::egui;
 fn main() -> eframe::Result {
+    updater::cleanup_old_exe();
     let icon = demo::logo(128);
     let window = egui::ViewportBuilder::default()
         .with_inner_size([1390., 900.])
