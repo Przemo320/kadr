@@ -207,37 +207,6 @@ impl Studio {
         let ctx = ui.ctx().clone();
         let by = cy - 20.;
 
-        // Lewa strona: przycisk sprawdzania aktualizacji na GitHub (nagłówek marki jest teraz w pasku okna jak w TurboTorrent).
-        let upd_label = if let Some(ref u) = self.latest_update {
-            format!("Aktualizuj ({})", u.latest)
-        } else if self.update_rx.is_some() {
-            "Sprawdzanie…".into()
-        } else {
-            "Sprawdź aktualizacje".into()
-        };
-        let upd_w = if self.latest_update.is_some() {
-            174.
-        } else {
-            188.
-        };
-        if button(
-            ui,
-            rc(16., by + 3., upd_w, 34.),
-            "check-updates",
-            &upd_label,
-            "replace",
-            self.latest_update.is_some(),
-        )
-        .on_hover_text("Sprawdź i zainstaluj aktualizację w aplikacji")
-        .clicked()
-        {
-            if let Some(info) = self.latest_update.clone() {
-                self.popup = Some(Popup::Update(info));
-            } else {
-                self.start_update_check(&ctx, true);
-            }
-        }
-
         let x = w - 506.;
         if button(ui, rc(x, by, 94., 40.), "new", "Nowy", "add", false)
             .on_hover_text("Nowy projekt   Ctrl+N")
