@@ -22,13 +22,12 @@ pub const NAMES: [&str; 18] = [
     "Monochrom",
 ];
 pub const BASE: [u32; 18] = [
-    0x5941ed, 0xff925c, 0x85ecbb, 0x006f83, 0x678cf5, 0x242739,
-    0x18e09b, 0x4e7bff, 0xff5e62, 0x8b5cf6, 0x6366f1, 0xff5b79,
-    0x38bdf8, 0x2563eb, 0xd97742, 0xffc371, 0x10b981, 0xbffa67,
+    0x5941ed, 0xff925c, 0x85ecbb, 0x006f83, 0x678cf5, 0x242739, 0x18e09b, 0x4e7bff, 0xff5e62,
+    0x8b5cf6, 0x6366f1, 0xff5b79, 0x38bdf8, 0x2563eb, 0xd97742, 0xffc371, 0x10b981, 0xbffa67,
 ];
 pub const COLORS: [u32; 16] = [
-    0x684dff, 0x287eff, 0x00b4d8, 0x09ad99, 0x10b981, 0xbffa67, 0xfacc15, 0xff973d,
-    0xff5e62, 0xf5508f, 0xa855f7, 0x6366f1, 0x334155, 0x242738, 0x142010, 0xf1f5f9,
+    0x684dff, 0x287eff, 0x00b4d8, 0x09ad99, 0x10b981, 0xbffa67, 0xfacc15, 0xff973d, 0xff5e62,
+    0xf5508f, 0xa855f7, 0x6366f1, 0x334155, 0x242738, 0x142010, 0xf1f5f9,
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -198,7 +197,12 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
             for i in 1..12 {
                 let t = (i as f32 / 11.).powf(1.85);
                 let y = hz + (h - hz) * t;
-                c.line(&[(0., y), (w, y)], 1.4, mix(a, WHITE, 0.25), (30. + 65. * t) as u8);
+                c.line(
+                    &[(0., y), (w, y)],
+                    1.4,
+                    mix(a, WHITE, 0.25),
+                    (30. + 65. * t) as u8,
+                );
             }
             for i in -7..=7 {
                 let bx = w * 0.5 + i as f32 * w * 0.17;
@@ -227,10 +231,21 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
                 (0.52, 0.54, 0.52, 0.26, -6., 28u8),
             ] {
                 c.tx = t.pre_rotate_at(rot, w * cx, h * cy);
-                let card_p = round(w * (cx - bw * 0.5), h * (cy - bh * 0.5), w * bw, h * bh, d * 0.035);
+                let card_p = round(
+                    w * (cx - bw * 0.5),
+                    h * (cy - bh * 0.5),
+                    w * bw,
+                    h * bh,
+                    d * 0.035,
+                );
                 c.gradient(
                     &card_p,
-                    [w * (cx - bw * 0.5), h * (cy - bh * 0.5), w * (cx + bw * 0.5), h * (cy + bh * 0.5)],
+                    [
+                        w * (cx - bw * 0.5),
+                        h * (cy - bh * 0.5),
+                        w * (cx + bw * 0.5),
+                        h * (cy + bh * 0.5),
+                    ],
                     &[(0., WHITE, al + 26), (1., WHITE, al / 2)],
                     false,
                 );
@@ -277,9 +292,21 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
                 false,
             );
             let beams: [([(f32, f32); 3], u32, u8); 4] = [
-                ([(0., 0.18), (0.95, 0.62), (0., 1.05)], mix(a, WHITE, 0.25), 52),
-                ([(1.02, 0.), (0.28, 0.55), (1.02, 0.96)], mix(a, 0x22d3ee, 0.45), 62),
-                ([(0.12, 1.02), (0.62, 0.24), (1.02, 1.02)], mix(a, 0xf472b6, 0.35), 42),
+                (
+                    [(0., 0.18), (0.95, 0.62), (0., 1.05)],
+                    mix(a, WHITE, 0.25),
+                    52,
+                ),
+                (
+                    [(1.02, 0.), (0.28, 0.55), (1.02, 0.96)],
+                    mix(a, 0x22d3ee, 0.45),
+                    62,
+                ),
+                (
+                    [(0.12, 1.02), (0.62, 0.24), (1.02, 1.02)],
+                    mix(a, 0xf472b6, 0.35),
+                    42,
+                ),
                 ([(-0.02, 0.64), (0.58, 0.38), (0.42, 1.04)], a, 70),
             ];
             for (pts, col, al) in beams {
@@ -300,10 +327,7 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
             c.paint(&full, mix(a, WHITE, 0.93), 255);
             c.circle(w * 0.88, h * 0.16, d * 0.085, mix(a, WHITE, 0.42), 255);
             c.circle(w * 0.06, h * 0.92, d * 0.18, mix(a, WHITE, 0.65), 255);
-            for (rx, ry, rr, al) in [
-                (0.5, 0.72, 0.46, 110u8),
-                (0.5, 0.72, 0.56, 65u8),
-            ] {
+            for (rx, ry, rr, al) in [(0.5, 0.72, 0.46, 110u8), (0.5, 0.72, 0.56, 65u8)] {
                 c.stroke(
                     &PathBuilder::from_circle(w * rx, h * ry, d * rr).unwrap(),
                     1.6,
@@ -395,8 +419,18 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
             glow(c, 0.5, 0.6, 0.5, a, 95);
             let m = d * 0.035;
             let l = d * 0.032;
-            for (cx, cy, sx, sy) in [(m, m, 1., 1.), (w - m, m, -1., 1.), (m, h - m, 1., -1.), (w - m, h - m, -1., -1.)] {
-                c.line(&[(cx, cy + sy * l), (cx, cy), (cx + sx * l, cy)], 1.8, WHITE, 115);
+            for (cx, cy, sx, sy) in [
+                (m, m, 1., 1.),
+                (w - m, m, -1., 1.),
+                (m, h - m, 1., -1.),
+                (w - m, h - m, -1., -1.),
+            ] {
+                c.line(
+                    &[(cx, cy + sy * l), (cx, cy), (cx + sx * l, cy)],
+                    1.8,
+                    WHITE,
+                    115,
+                );
             }
         }
         14 => {
@@ -465,9 +499,23 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
                 let fy = h * (0.46 + i as f32 * 0.105);
                 let mut p = PathBuilder::new();
                 p.move_to(-6., fy);
-                p.cubic_to(w * 0.32, fy - h * 0.12, w * 0.68, fy + h * 0.14, w + 6., fy - h * 0.05);
+                p.cubic_to(
+                    w * 0.32,
+                    fy - h * 0.12,
+                    w * 0.68,
+                    fy + h * 0.14,
+                    w + 6.,
+                    fy - h * 0.05,
+                );
                 p.line_to(w + 6., fy + h * 0.055);
-                p.cubic_to(w * 0.68, fy + h * 0.21, w * 0.32, fy - h * 0.05, -6., fy + h * 0.065);
+                p.cubic_to(
+                    w * 0.68,
+                    fy + h * 0.21,
+                    w * 0.32,
+                    fy - h * 0.05,
+                    -6.,
+                    fy + h * 0.065,
+                );
                 p.close();
                 c.paint(&p.finish().unwrap(), mix(a, WHITE, 0.42), 34 - i * 5);
             }
@@ -483,11 +531,27 @@ fn background(c: &mut Canvas, st: &Style) -> (u32, u32) {
             let t = c.tx;
             c.tx = t.pre_rotate_at(-28., w * 0.5, h * 0.5);
             for i in -8..14 {
-                c.boxx(i as f32 * d * 0.08, -d * 0.6, d * 0.028, d * 2.2, 0., WHITE, 8);
+                c.boxx(
+                    i as f32 * d * 0.08,
+                    -d * 0.6,
+                    d * 0.028,
+                    d * 2.2,
+                    0.,
+                    WHITE,
+                    8,
+                );
             }
             c.tx = t;
             glow(c, 0.5, 0.92, 0.48, a, 105);
-            c.boxx(w * 0.07, h * 0.028, w * 0.16, (d * 0.005).max(3.), d * 0.003, a, 220);
+            c.boxx(
+                w * 0.07,
+                h * 0.028,
+                w * 0.16,
+                (d * 0.005).max(3.),
+                d * 0.003,
+                a,
+                220,
+            );
         }
         _ => {
             c.paint(&full, a, 255);
@@ -587,14 +651,7 @@ fn choose_frame(enabled: bool, target: Target, dedicated: bool, iw: f32, ih: f32
     }
 }
 
-fn device(
-    c: &mut Canvas,
-    src: &Source,
-    area: [f32; 4],
-    kind: FrameKind,
-    angle: f32,
-    hires: bool,
-) {
+fn device(c: &mut Canvas, src: &Source, area: [f32; 4], kind: FrameKind, angle: f32, hires: bool) {
     let [cx, cy, aw, ah] = area;
     let (iw, ih) = (src.img.width() as f32, src.img.height() as f32);
     let angle = if kind == FrameKind::Laptop {
@@ -823,6 +880,36 @@ fn labels(
     }
 }
 
+// Cache only the preview base. Text is painted on a copy, never into the cache.
+#[derive(PartialEq)]
+struct BaseKey(Style, Target, u64, bool, bool, u32);
+thread_local! {static BASES:std::cell::RefCell<std::collections::VecDeque<(BaseKey,Pixmap,(u32,u32))>>=Default::default();}
+fn base(
+    c: &mut Canvas,
+    key: BaseKey,
+    hires: bool,
+    paint: impl FnOnce(&mut Canvas) -> (u32, u32),
+) -> (u32, u32) {
+    if hires {
+        return paint(c);
+    }
+    if let Some((image, ink)) = BASES.with(|q| {
+        q.borrow()
+            .iter()
+            .find(|r| r.0 == key)
+            .map(|r| (r.1.clone(), r.2))
+    }) {
+        c.p = image;
+        return ink;
+    }
+    let ink = paint(c);
+    BASES.with(|q| {
+        let mut q = q.borrow_mut();
+        q.push_front((key, c.p.clone(), ink));
+        q.truncate(4)
+    });
+    ink
+}
 pub fn render(
     p: &Project,
     view: View,
@@ -903,22 +990,33 @@ pub fn render(
             let empty = s.text.title.trim().is_empty() && s.text.sub.trim().is_empty();
             let two_col = !portrait && src.img.height() > src.img.width() && !empty;
 
-            let colors = background(&mut c, st);
-            if !empty {
-                let shade = if two_col {
-                    if st.below {
-                        Shade::Right
+            let key = BaseKey(
+                st.clone(),
+                target,
+                src.id,
+                dedicated,
+                empty,
+                scale.to_bits(),
+            );
+            let layer = |c: &mut Canvas| {
+                let colors = background(c, st);
+                if !empty {
+                    let shade = if two_col {
+                        if st.below {
+                            Shade::Right
+                        } else {
+                            Shade::Left
+                        }
+                    } else if st.below {
+                        Shade::Bottom
                     } else {
-                        Shade::Left
-                    }
-                } else if st.below {
-                    Shade::Bottom
-                } else {
-                    Shade::Top
-                };
-                contrast(&mut c, st, colors.0, shade);
-            }
+                        Shade::Top
+                    };
+                    contrast(c, st, colors.0, shade);
+                }
 
+                colors
+            };
             let tilted = match st.template {
                 1 => -6.,
                 3 => 5.,
@@ -948,14 +1046,18 @@ pub fn render(
                 } else {
                     (wf * 0.71, wf * 0.072)
                 };
-                device(
-                    &mut c,
-                    src,
-                    [dev_cx, hf * 0.5, wf * 0.43, hf - 2. * pad],
-                    frame_kind,
-                    tilted,
-                    hires,
-                );
+                let colors = base(&mut c, key, hires, |c| {
+                    let colors = layer(c);
+                    device(
+                        c,
+                        src,
+                        [dev_cx, hf * 0.5, wf * 0.43, hf - 2. * pad],
+                        frame_kind,
+                        tilted,
+                        hires,
+                    );
+                    colors
+                });
                 labels(
                     &mut c,
                     &s.text,
@@ -995,7 +1097,11 @@ pub fn render(
                     wf - 2. * pad,
                     hf - strip - space,
                 ];
-                device(&mut c, src, area, frame_kind, tilted, hires);
+                let colors = base(&mut c, key, hires, |c| {
+                    let colors = layer(c);
+                    device(c, src, area, frame_kind, tilted, hires);
+                    colors
+                });
                 if !empty {
                     let margin = if portrait { wf * 0.065 } else { wf * 0.052 };
                     let sizes = if portrait {
@@ -1051,7 +1157,15 @@ fn proofs() {
         let gx = (i as u32 % cols) * (tw + pad) + pad;
         let gy = (i as u32 / cols) * (th + pad) + pad;
         grid.picture(&pm, gx as f32, gy as f32, tw as f32, th as f32, 10., false);
-        grid.boxx(gx as f32 + 6., (gy + th - 30) as f32, 160., 24., 6., 0x0E160B, 225);
+        grid.boxx(
+            gx as f32 + 6.,
+            (gy + th - 30) as f32,
+            160.,
+            24.,
+            6.,
+            0x0E160B,
+            225,
+        );
         grid.text(
             &format!("{i}: {}", NAMES[i]),
             gx as f32 + 14.,
@@ -1062,9 +1176,7 @@ fn proofs() {
             false,
         );
     }
-    grid.p
-        .save_png("target/proof/templates_grid.png")
-        .unwrap();
+    grid.p.save_png("target/proof/templates_grid.png").unwrap();
 
     let fw = 860u32;
     let row_h = 42u32;

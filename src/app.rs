@@ -41,7 +41,11 @@ pub struct Key(
     pub Vec<u64>,
     pub CopyText,
 );
+use crate::history::*;
 pub struct Studio {
+    pub tools: crate::workflow::Tools,
+    history: History,
+    reset_history: bool,
     pub doc: Project,
     pub view: View,
     pub target: Target,
@@ -86,6 +90,9 @@ impl Studio {
         let hex_last = crate::render::tone(&doc.style);
         let icon_hex_last = doc.style.icon_bg.map(crate::draw::pack).unwrap_or(0xffffff);
         Self {
+            tools: Default::default(),
+            history: History::default(),
+            reset_history: false,
             doc,
             view: View::Shot,
             target: Target::Phone,
@@ -181,6 +188,9 @@ impl Studio {
             .into_iter()
             .find(|&t| doc.style.targets.get(t))
             .unwrap_or(Target::Phone);
+        self.tools = Default::default();
+        self.history = History::default();
+        self.reset_history = true;
         self.doc = doc;
         self.idx = 0;
         self.watch_idx = 0;
@@ -216,6 +226,8 @@ impl Studio {
             path
         };
         self.doc.save(&path)?;
+        self.history.saved = self.history.current;
+        self.history.dragging = false;
         self.dirty = false;
         self.path = Some(path);
         self.notice("Zapisano projekt razem z obrazami");
@@ -245,11 +257,9 @@ impl Studio {
                         self.doc.shots.get(self.idx).map(|s| &s.src)
                     }
                 }
-                Import::TargetOverride(t) => self
-                    .doc
-                    .shots
-                    .get(self.idx)
-                    .and_then(|s| s.override_ref(t)),
+                Import::TargetOverride(t) => {
+                    self.doc.shots.get(self.idx).and_then(|s| s.override_ref(t))
+                }
                 _ => None,
             };
             let rem = BUDGET.saturating_sub(old)
@@ -841,10 +851,7 @@ impl Studio {
                     }
                 }
             });
-        let install_busy = self
-            .install_state
-            .as_ref()
-            .is_some_and(|s| s.is_busy());
+        let install_busy = self.install_state.as_ref().is_some_and(|s| s.is_busy());
         if modal.should_close() && !matches!(popup, Popup::Waiting(_)) && !install_busy {
             self.install_state = None;
             return;
@@ -917,7 +924,127 @@ impl Studio {
             self.popup = Some(Popup::Error(e))
         }
     }
+    fn revision(&self) -> Revision {
+        Revision {
+            doc: self.doc.clone(),
+            idx: self.idx,
+            watch_idx: self.watch_idx,
+            version: self.history.current,
+        }
+    }
+
+    pub(crate) fn restore(&mut self, redo: bool) {
+        let now = self.revision();
+        let h = &mut self.history;
+        let (from, to) = if redo {
+            (&mut h.redo, &mut h.undo)
+        } else {
+            (&mut h.undo, &mut h.redo)
+        };
+        let Some(old) = from.pop() else { return };
+        to.push(now);
+        self.doc = old.doc;
+        self.idx = old.idx;
+        self.watch_idx = old.watch_idx;
+        h.current = old.version;
+        h.dragging = false;
+        h.trim(&self.doc);
+        self.dirty = h.saved != h.current;
+        self.preview = None;
+        self.hex_last = u32::MAX;
+        self.icon_hex_last = u32::MAX;
+        self.notice(if redo {
+            "Ponowiono zmianę"
+        } else {
+            "Cofnięto zmianę"
+        });
+    }
+
+    pub(crate) fn move_shot(&mut self, delta: isize) {
+        if self.view != View::Shot {
+            return;
+        }
+        let watch = self.target == Target::Watch;
+        let (index, len) = if watch {
+            (self.watch_idx, self.doc.watch_shots.len())
+        } else {
+            (self.idx, self.doc.shots.len())
+        };
+        let Some(next) = index.checked_add_signed(delta) else {
+            return;
+        };
+        if index >= len || next >= len {
+            return;
+        }
+        if watch {
+            self.doc.swap_watch(index, next);
+            self.watch_idx = next;
+        } else {
+            self.doc.swap(index, next);
+            self.idx = next;
+        }
+        self.dirty = true;
+    }
+
     pub fn frame(&mut self, ctx: &Context) {
+        self.reset_history = false;
+        let shortcuts = self.popup.is_none()
+            && self.pick_rx.is_none()
+            && !ctx.wants_keyboard_input()
+            && !ctx.input(|i| i.pointer.any_down());
+        if shortcuts && ctx.input(|i| i.modifiers.command && !i.modifiers.alt) {
+            if ctx.input(|i| i.key_pressed(KeyCode::Z)) {
+                self.restore(ctx.input(|i| i.modifiers.shift));
+            } else if ctx.input(|i| i.key_pressed(KeyCode::Y)) {
+                self.restore(true);
+            }
+        }
+        let before = self.revision();
+        if shortcuts && ctx.input(|i| i.modifiers.command && i.key_pressed(KeyCode::D)) {
+            if let Err(e) = self.duplicate() {
+                self.notice(e)
+            }
+        }
+        if shortcuts
+            && ctx.input(|i| {
+                i.modifiers.command
+                    && (i.key_released(KeyCode::V) || i.key_pressed(KeyCode::Insert))
+            })
+        {
+            if let Err(e) = self.clipboard() {
+                self.notice(e)
+            }
+        }
+        if self.popup.is_none() {
+            if let Err(e) = self.workflow(ctx) {
+                self.popup = Some(Popup::Error(e));
+            }
+        }
+
+        self.render_frame(ctx);
+        let down = ctx.input(|i| i.pointer.any_down());
+        if !self.reset_history && !same_content(&before.doc, &self.doc) {
+            let h = &mut self.history;
+            if !h.dragging {
+                h.undo.push(before);
+            }
+            h.redo.clear();
+            h.serial += 1;
+            h.current = h.serial;
+            h.dragging = down;
+            h.trim(&self.doc);
+            self.dirty = true;
+        }
+        self.autosave(self.history.current);
+        if self.dirty {
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+        if !down {
+            self.history.dragging = false;
+        }
+    }
+
+    fn render_frame(&mut self, ctx: &Context) {
         #[cfg(not(test))]
         if !self.chrome_applied {
             self.chrome_applied = crate::win_chrome::apply_window_style();
@@ -1054,6 +1181,19 @@ impl Studio {
                     .is_some_and(|s| s.eq_ignore_ascii_case("kadr"))
             {
                 self.change(ctx, Action::Open(Some(paths[0].clone())))
+            } else if paths.len() == 1
+                && paths[0]
+                    .extension()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("apk") || s.eq_ignore_ascii_case("aab"))
+            {
+                match crate::android::import(&paths[0], &mut self.doc) {
+                    Ok(msg) => {
+                        self.notice(msg);
+                        self.idx = 0;
+                        self.watch_idx = 0;
+                    }
+                    Err(e) => self.popup = Some(Popup::Error(e)),
+                }
             } else if !paths.is_empty() {
                 let kind = if paths.len() == 1 && pos.is_some_and(|p| self.icon_zone.contains(p)) {
                     Import::Icon
@@ -1067,10 +1207,18 @@ impl Studio {
             }
             if !ctx.wants_keyboard_input() {
                 if ctx.input(|i| i.key_pressed(KeyCode::ArrowRight)) {
-                    self.switch(1)
+                    if ctx.input(|i| i.modifiers.alt) {
+                        self.move_shot(1)
+                    } else {
+                        self.switch(1)
+                    }
                 }
                 if ctx.input(|i| i.key_pressed(KeyCode::ArrowLeft)) {
-                    self.switch(-1)
+                    if ctx.input(|i| i.modifiers.alt) {
+                        self.move_shot(-1)
+                    } else {
+                        self.switch(-1)
+                    }
                 }
             }
             let key =
@@ -1158,14 +1306,64 @@ impl Studio {
         let e = 5.0;
         let c = 12.0;
         let zones = [
-            ("rs-nw", rc(r.left(), r.top(), c, c), ResizeDirection::NorthWest, CursorIcon::ResizeNwSe),
-            ("rs-ne", rc(r.right() - c, r.top(), c, c), ResizeDirection::NorthEast, CursorIcon::ResizeNeSw),
-            ("rs-sw", rc(r.left(), r.bottom() - c, c, c), ResizeDirection::SouthWest, CursorIcon::ResizeNeSw),
-            ("rs-se", rc(r.right() - c, r.bottom() - c, c, c), ResizeDirection::SouthEast, CursorIcon::ResizeNwSe),
-            ("rs-n", rc(r.left() + c, r.top(), (r.width() - 2.0 * c).max(0.0), e), ResizeDirection::North, CursorIcon::ResizeVertical),
-            ("rs-s", rc(r.left() + c, r.bottom() - e, (r.width() - 2.0 * c).max(0.0), e), ResizeDirection::South, CursorIcon::ResizeVertical),
-            ("rs-w", rc(r.left(), r.top() + c, e, (r.height() - 2.0 * c).max(0.0)), ResizeDirection::West, CursorIcon::ResizeHorizontal),
-            ("rs-e", rc(r.right() - e, r.top() + c, e, (r.height() - 2.0 * c).max(0.0)), ResizeDirection::East, CursorIcon::ResizeHorizontal),
+            (
+                "rs-nw",
+                rc(r.left(), r.top(), c, c),
+                ResizeDirection::NorthWest,
+                CursorIcon::ResizeNwSe,
+            ),
+            (
+                "rs-ne",
+                rc(r.right() - c, r.top(), c, c),
+                ResizeDirection::NorthEast,
+                CursorIcon::ResizeNeSw,
+            ),
+            (
+                "rs-sw",
+                rc(r.left(), r.bottom() - c, c, c),
+                ResizeDirection::SouthWest,
+                CursorIcon::ResizeNeSw,
+            ),
+            (
+                "rs-se",
+                rc(r.right() - c, r.bottom() - c, c, c),
+                ResizeDirection::SouthEast,
+                CursorIcon::ResizeNwSe,
+            ),
+            (
+                "rs-n",
+                rc(r.left() + c, r.top(), (r.width() - 2.0 * c).max(0.0), e),
+                ResizeDirection::North,
+                CursorIcon::ResizeVertical,
+            ),
+            (
+                "rs-s",
+                rc(
+                    r.left() + c,
+                    r.bottom() - e,
+                    (r.width() - 2.0 * c).max(0.0),
+                    e,
+                ),
+                ResizeDirection::South,
+                CursorIcon::ResizeVertical,
+            ),
+            (
+                "rs-w",
+                rc(r.left(), r.top() + c, e, (r.height() - 2.0 * c).max(0.0)),
+                ResizeDirection::West,
+                CursorIcon::ResizeHorizontal,
+            ),
+            (
+                "rs-e",
+                rc(
+                    r.right() - e,
+                    r.top() + c,
+                    e,
+                    (r.height() - 2.0 * c).max(0.0),
+                ),
+                ResizeDirection::East,
+                CursorIcon::ResizeHorizontal,
+            ),
         ];
         for (id, zr, dir, cur) in zones {
             let resp = ui

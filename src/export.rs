@@ -32,9 +32,7 @@ impl Item {
         }
     }
     pub fn display(&self, p: &Project) -> String {
-        self.rel_path(p)
-            .to_string_lossy()
-            .replace('\\', "/")
+        self.rel_path(p).to_string_lossy().replace('\\', "/")
     }
 }
 
@@ -76,6 +74,9 @@ pub fn items(p: &Project) -> Vec<Item> {
 }
 
 pub fn validate(p: &Project, items: &[Item]) -> Res<()> {
+    if p.shots.len() > MAX || p.watch_shots.len() > MAX {
+        return Err("Limit 8 zrzutów na typ urządzenia".into());
+    }
     if items.is_empty() {
         return Err("Dodaj zrzut, ikonę lub nazwę aplikacji (albo zaznacz cel eksportu).".into());
     }
@@ -87,7 +88,7 @@ pub fn validate(p: &Project, items: &[Item]) -> Res<()> {
             .watch_shots
             .get(i.index)
             .ok_or("Brakuje zrzutu Wear OS.")?;
-        if !src.square() || !src.opaque() {
+        if !src.square() {
             return Err(format!(
                 "Wear OS — zrzut {}. Google Play wymaga kwadratowego zrzutu bez przezroczystości. Podmień plik albo odznacz Wear OS.",
                 i.index + 1
@@ -119,11 +120,12 @@ pub fn encode(pm: &Pixmap, icon: bool) -> Res<Vec<u8>> {
         } else {
             png::ColorType::Rgb
         });
+        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
         enc.set_depth(png::BitDepth::Eight);
         enc.set_compression(if icon {
             png::Compression::Best
         } else {
-            png::Compression::Fast
+            png::Compression::Default
         });
         enc.set_adaptive_filter(png::AdaptiveFilterType::Adaptive);
         let mut writer = enc.write_header().map_err(err)?;
@@ -134,6 +136,9 @@ pub fn encode(pm: &Pixmap, icon: bool) -> Res<Vec<u8>> {
         return Err(
             "Ikona przekracza 1024 KB. Uprość obraz lub wybierz jednolite tło ikony.".into(),
         );
+    }
+    if out.len() > 8 * 1024 * 1024 {
+        return Err("Grafika przekracza 8 MiB".into());
     }
     Ok(out)
 }
@@ -160,7 +165,16 @@ pub fn export(p: &Project, items: &[Item], parent: &Path) -> Res<PathBuf> {
                         let target = item.target.unwrap_or(Target::Phone);
                         let pm = render(p, item.view, target, item.index, 1., true)
                             .ok_or_else(|| format!("Brakuje grafiki: {}", item.display(p)))?;
-                        let bytes = encode(&pm, item.view == View::Icon)?;
+                        let expected = match item.view {
+                            View::Icon => (512, 512),
+                            View::Banner => (1024, 500),
+                            View::Shot => target.size(&p.style),
+                        };
+                        if (pm.width(), pm.height()) != expected {
+                            return Err(format!("Nieprawidłowy rozmiar: {}", item.display(p)));
+                        }
+                        let bytes = encode(&pm, item.view == View::Icon)
+                            .map_err(|e| format!("{} — {e}", item.display(p)))?;
                         local.push((item.rel_path(p), bytes));
                     }
                     Ok(local)

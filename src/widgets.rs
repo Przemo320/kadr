@@ -60,7 +60,8 @@ pub fn setup(ctx: &Context) {
                 }
             }
         }
-        f.families.insert(FontFamily::Name(format!("f-{i}").into()), fam);
+        f.families
+            .insert(FontFamily::Name(format!("f-{i}").into()), fam);
     }
     ctx.set_fonts(f);
     let mut s = Style::default();
@@ -162,7 +163,12 @@ pub fn window_bar(
     let btn_h = 28.0;
     let gap = 6.0;
     let controls_w = btn_w * 3.0 + gap * 2.0 + 18.0;
-    let drag_rect = rc(r.left(), r.top(), (r.width() - controls_w).max(0.0), r.height());
+    let drag_rect = rc(
+        r.left(),
+        r.top(),
+        (r.width() - controls_w).max(0.0),
+        r.height(),
+    );
     let drag = ui.interact(drag_rect, Id::new("win-drag"), Sense::click_and_drag());
     if drag.drag_started_by(PointerButton::Primary) {
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
@@ -190,11 +196,15 @@ pub fn window_bar(
         Stroke::new(1.0_f32, LINE),
     );
     let name_x = div_x + 12.0;
-    let shown = cut(&p, project_name, (r.width() - 560.0).clamp(80.0, 240.0), 13.0, true);
+    let shown = cut(
+        &p,
+        project_name,
+        (r.width() - 560.0).clamp(80.0, 240.0),
+        13.0,
+        true,
+    );
     tx(&p, name_x, cy, &shown, 13.0, true, FG);
-    let mut cur_x = name_x
-        + p.layout_no_wrap(shown, font(13.0, true), FG).size().x
-        + 10.0;
+    let mut cur_x = name_x + p.layout_no_wrap(shown, font(13.0, true), FG).size().x + 10.0;
 
     let mut badge_clicked = false;
     let ver_txt = format!("v{}", crate::updater::APP_VERSION);
@@ -216,7 +226,14 @@ pub fn window_bar(
             LINE
         },
     );
-    center(&p, ver_r.center(), &ver_txt, 11.5, true, if update_ver.is_some() { ACC } else { MUTE });
+    center(
+        &p,
+        ver_r.center(),
+        &ver_txt,
+        11.5,
+        true,
+        if update_ver.is_some() { ACC } else { MUTE },
+    );
     if ver_resp.clicked() {
         badge_clicked = true;
     }
@@ -270,12 +287,20 @@ pub fn window_bar(
         let is_close = kind == "close";
         let hovered = resp.hovered();
         let bg = if hovered {
-            if is_close { CLOSE_RED } else { ACTIVE }
+            if is_close {
+                CLOSE_RED
+            } else {
+                ACTIVE
+            }
         } else {
             PANEL
         };
         let border = if hovered {
-            if is_close { col(0xFF5A6E) } else { ACC }
+            if is_close {
+                col(0xFF5A6E)
+            } else {
+                ACC
+            }
         } else {
             LINE
         };
@@ -434,7 +459,14 @@ pub fn glyph(p: &Painter, at: Pos2, name: &str, c: Color32) {
             path(&[(-3., -7.), (3., -7.)]);
         }
         "pipette" => {
-            path(&[(-6., 6.), (-4.5, 2.5), (1.5, -3.5), (4., -1.), (-2., 5.), (-6., 6.)]);
+            path(&[
+                (-6., 6.),
+                (-4.5, 2.5),
+                (1.5, -3.5),
+                (4., -1.),
+                (-2., 5.),
+                (-6., 6.),
+            ]);
             path(&[(0.5, -5.), (5.5, 0.)]);
             path(&[(2.5, -4.5), (5., -7.), (7., -5.), (4.5, -2.5)]);
         }

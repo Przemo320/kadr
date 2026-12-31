@@ -1,3 +1,5 @@
+> **Wersja 2.0.0** • [Nowe funkcje i uruchomienie](README-2.0.md). Do kompilacji wymagany jest sąsiedni folder pp-core.
+
 # Kadr
 
 Lokalny edytor materiałów graficznych do **Google Play** dla systemu Windows — napisany w **Rust** (`egui` / `eframe`, `tiny-skia`, `ab_glyph`, `image`). Tworzy gotowe zestawy PNG bez chmury i bez wysyłania obrazów na zewnętrzne serwery.
@@ -22,7 +24,7 @@ Wymagane: [Rust](https://rustup.rs/) (Cargo) oraz Visual Studio Build Tools z Wi
 cargo test --locked --release
 cargo build --locked --release
 
-# Pełny pakiet wydania: kadr.exe + Kadr-Setup-1.0.0.exe + Kadr-Portable-1.0.0.exe
+# Pełny pakiet wydania: kadr.exe + Kadr-Setup-2.0.0.exe + Kadr-Portable-2.0.0.exe
 .\build_release.ps1
 ```
 
@@ -52,3 +54,9 @@ Aby ułatwić weryfikację integralności plików wykonywalnych oraz integrację
 ## Licencje
 
 Kod projektu udostępniany jest na licencji **MIT** ([LICENSE](LICENSE)). Licencje bibliotek i wbudowanych fontów opisuje [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) oraz pliki `OFL.txt` w `fonts/`.
+
+## Skróty edycji projektu
+
+- **Alt + ← / →** przesuwa aktywny zrzut wraz z podpisem i wariantami urządzeń. Na karcie Wear OS zmienia kolejność wyłącznie w zestawie zegarka. Na końcu listy ruch się zatrzymuje.
+- **Ctrl + Z** cofa zmianę projektu. **Ctrl + Y** lub **Ctrl + Shift + Z** ponawia ją. Podczas pisania pole tekstowe obsługuje własne skróty. Aby cofnąć zmianę całego projektu, kliknij poza polem.
+- Historia pozostaje w pamięci do otwarcia lub utworzenia kolejnego projektu. Mieści do 32 kroków. Przy wymianie dużych obrazów może być krótsza, ponieważ dodatkowe dane obrazów mają budżet 256 MiB. Zmiany po cofnięciu zastępują wcześniejszą ścieżkę ponawiania.

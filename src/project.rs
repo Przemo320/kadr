@@ -28,6 +28,9 @@ pub struct Source {
     pub raw: Arc<Vec<u8>>,
 }
 impl Source {
+    pub fn new_id(&mut self) {
+        self.id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    }
     pub fn pixels(&self) -> u64 {
         self.img.width() as u64 * self.img.height() as u64
     }
@@ -209,6 +212,8 @@ pub enum View {
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Style {
+    #[serde(default)]
+    pub package: String,
     pub app: String,
     pub slogan: String,
     pub template: usize,
@@ -231,6 +236,7 @@ pub struct Style {
 impl Default for Style {
     fn default() -> Self {
         Self {
+            package: String::new(),
             app: String::new(),
             slogan: String::new(),
             template: 0,
@@ -441,6 +447,17 @@ impl Project {
         self.watch_shots.swap(a, b);
     }
     pub fn save(&self, path: &Path) -> Res<()> {
+        validate_style(&self.style, self.shots.len())?;
+        if self.shots.len() > MAX
+            || self.watch_shots.len() > MAX
+            || self.used() > BUDGET
+            || self
+                .shots
+                .iter()
+                .any(|s| s.text.title.chars().count() > 80 || s.text.sub.chars().count() > 140)
+        {
+            return Err("Przekroczono limity projektu lub podpisów.".into());
+        }
         let h = Header {
             style: self.style.clone(),
             icon: self.icon.as_ref().map(|s| s.name.clone()),
@@ -526,6 +543,7 @@ impl Project {
         let h: HeaderV1 = serde_json::from_slice(&read_blob(file, 128 * 1024)?).map_err(err)?;
         let is_watch = matches!(h.style.mode, ModeV1::Watch);
         let style = Style {
+            package: String::new(),
             app: h.style.app,
             slogan: h.style.slogan,
             template: h.style.template,

@@ -4,7 +4,7 @@ $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $InstallerDir = Join-Path $RootDir "installer"
 $StageDir = Join-Path $RootDir "target\release_bundle"
 $DistDir = Join-Path $RootDir "dist"
-$Version = "1.0.0"
+$Version = "2.0.0"
 
 Write-Host "=== [1/4] Testy i kompilacja Kadr (Release) ===" -ForegroundColor Cyan
 Push-Location $RootDir
@@ -34,7 +34,7 @@ Write-Host "=== [3/4] Przygotowanie katalogu wydania ===" -ForegroundColor Cyan
 if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
 New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
 Copy-Item (Join-Path $RootDir "target\release\kadr.exe") (Join-Path $StageDir "kadr.exe") -Force
-foreach ($doc in @("README.md", "START.txt", "THIRD-PARTY-NOTICES.txt")) {
+foreach ($doc in @("README-2.0.md", "README.md", "START.txt", "THIRD-PARTY-NOTICES.txt")) {
     $src = Join-Path $RootDir $doc
     if (Test-Path $src) {
         Copy-Item $src (Join-Path $StageDir $doc) -Force

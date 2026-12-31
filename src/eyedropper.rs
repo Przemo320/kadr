@@ -289,7 +289,11 @@ mod imp {
         fn sample(&self, x: i32, y: i32) -> [u8; 3] {
             let cx = x.clamp(0, self.vw - 1);
             let cy = y.clamp(0, self.vh - 1);
-            let px = unsafe { *self.snap_bits.add((cy as usize) * (self.vw as usize) + (cx as usize)) };
+            let px = unsafe {
+                *self
+                    .snap_bits
+                    .add((cy as usize) * (self.vw as usize) + (cx as usize))
+            };
             let r = ((px >> 16) & 0xFF) as u8;
             let g = ((px >> 8) & 0xFF) as u8;
             let b = (px & 0xFF) as u8;
@@ -342,7 +346,9 @@ mod imp {
                     for gx in 0..GRID {
                         let sx = cx + gx - half;
                         let rgb = if sx >= 0 && sy >= 0 && sx < self.vw && sy < self.vh {
-                            *self.snap_bits.add((sy as usize) * (self.vw as usize) + (sx as usize))
+                            *self
+                                .snap_bits
+                                .add((sy as usize) * (self.vw as usize) + (sx as usize))
                         } else {
                             0x0014_2010
                         };
@@ -351,7 +357,9 @@ mod imp {
                         let y0 = PAD + gy * CELL;
                         for py in 0..CELL {
                             let is_line_y = py == 0;
-                            let row = self.loupe_bits.add(((y0 + py) as usize) * (CARD_W as usize));
+                            let row = self
+                                .loupe_bits
+                                .add(((y0 + py) as usize) * (CARD_W as usize));
                             for px_i in 0..CELL {
                                 let c = if is_line_y || px_i == 0 {
                                     // Ciemna siatka oddzielająca piksele
@@ -411,7 +419,8 @@ mod imp {
                     right: sw_x + 32,
                     bottom: sw_y + 32,
                 };
-                let sw_brush = CreateSolidBrush((r as u32) | ((g as u32) << 8) | ((b as u32) << 16));
+                let sw_brush =
+                    CreateSolidBrush((r as u32) | ((g as u32) << 8) | ((b as u32) << 16));
                 FillRect(dc, &sw_rc, sw_brush);
                 DeleteObject(sw_brush);
                 let sw_border = CreateSolidBrush(colorref(0xBFFA67));
@@ -586,9 +595,20 @@ mod imp {
                     }
 
                     // Zaokrąglony region klipu dla samej karty lupy.
-                    let rgn = CreateRoundRectRgn(lr.left, lr.top, lr.right + 1, lr.bottom + 1, 12, 12);
+                    let rgn =
+                        CreateRoundRectRgn(lr.left, lr.top, lr.right + 1, lr.bottom + 1, 12, 12);
                     let _ = SelectClipRgn(hdc, rgn);
-                    let _ = BitBlt(hdc, lr.left, lr.top, CARD_W, CARD_H, st.loupe_dc, 0, 0, SRCCOPY);
+                    let _ = BitBlt(
+                        hdc,
+                        lr.left,
+                        lr.top,
+                        CARD_W,
+                        CARD_H,
+                        st.loupe_dc,
+                        0,
+                        0,
+                        SRCCOPY,
+                    );
                     let _ = SelectClipRgn(hdc, 0);
                     DeleteObject(rgn);
 
@@ -649,7 +669,17 @@ mod imp {
                 return None;
             }
             let snap_old = SelectObject(snap_dc, snap_bmp);
-            let blt_ok = BitBlt(snap_dc, 0, 0, vw, vh, screen_dc, vx, vy, SRCCOPY | CAPTUREBLT);
+            let blt_ok = BitBlt(
+                snap_dc,
+                0,
+                0,
+                vw,
+                vh,
+                screen_dc,
+                vx,
+                vy,
+                SRCCOPY | CAPTUREBLT,
+            );
             GdiFlush();
 
             let loupe_dc = CreateCompatibleDC(screen_dc);
@@ -689,7 +719,22 @@ mod imp {
 
             let face_mono = wide("Consolas");
             let face_ui = wide("Segoe UI");
-            let font_hex = CreateFontW(-15, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 5, 0, face_mono.as_ptr());
+            let font_hex = CreateFontW(
+                -15,
+                0,
+                0,
+                0,
+                700,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                5,
+                0,
+                face_mono.as_ptr(),
+            );
             let font_rgb = CreateFontW(-11, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face_ui.as_ptr());
             let cursor = LoadCursorW(0, IDC_CROSS);
 

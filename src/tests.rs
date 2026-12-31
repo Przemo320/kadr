@@ -348,3 +348,66 @@ fn captions_and_icon_color() {
     let ac = render::accent(&app.doc.icon.as_ref().unwrap().img);
     assert!(ac[0] > ac[1]);
 }
+
+#[test]
+fn keyboard_history_and_reordering() {
+    let ctx = Context::default();
+    let mut app = Studio::new(&ctx);
+    app.doc.style.banner_index = 0;
+    let first = app.doc.shots[0].src.id;
+    let mut press = |key, modifiers| {
+        for pressed in [true, false] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(1390., 900.))),
+                modifiers,
+                events: vec![Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                }],
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| app.frame(ctx));
+        }
+        (
+            app.idx,
+            app.doc.style.banner_index,
+            app.doc.shots[app.idx].src.id,
+            app.dirty,
+        )
+    };
+    use egui::{Key, Modifiers};
+    assert_eq!(press(Key::ArrowRight, Modifiers::ALT), (1, 1, first, true));
+    assert_eq!(press(Key::Z, Modifiers::COMMAND), (0, 0, first, false));
+    assert_eq!(press(Key::Y, Modifiers::COMMAND), (1, 1, first, true));
+    assert_eq!(press(Key::Z, Modifiers::COMMAND), (0, 0, first, false));
+    assert_eq!(press(Key::ArrowLeft, Modifiers::ALT), (0, 0, first, false));
+    assert_eq!(press(Key::ArrowRight, Modifiers::ALT), (1, 1, first, true));
+    assert_eq!(press(Key::Y, Modifiers::COMMAND), (1, 1, first, true));
+}
+
+#[test]
+fn clone_reorder_and_translations() {
+    let ctx = Context::default();
+    let mut app = Studio::new(&ctx);
+    let n = app.doc.shots.len();
+    app.doc.style.banner_index = 1;
+    app.duplicate().unwrap();
+    assert_eq!(app.doc.shots.len(), n + 1);
+    assert_ne!(app.doc.shots[0].src.id, app.doc.shots[1].src.id);
+    assert_eq!(app.doc.style.banner_index, 2);
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("text.json");
+    crate::i18n::template(&app.doc, &path).unwrap();
+    let original = app.doc.style.app.clone();
+    app.doc.style.app.clear();
+    crate::i18n::import(&mut app.doc, &path, "pl-PL").unwrap();
+    assert_eq!(app.doc.style.app, original);
+    let s = fs::read_to_string(&path)
+        .unwrap()
+        .replace("pl-PL", "../invalid");
+    fs::write(&path, s).unwrap();
+    assert!(crate::i18n::import(&mut app.doc, &path, "../invalid").is_err());
+}

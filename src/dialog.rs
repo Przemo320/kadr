@@ -1,6 +1,7 @@
 use crate::project::{err, Res};
 use std::path::{Path, PathBuf};
 pub enum Pick<'a> {
+    Json,
     Images,
     One,
     Open,
@@ -21,6 +22,7 @@ pub fn pick(kind: Pick<'_>) -> Res<Vec<PathBuf>> {
             }
             dlg.set_title("Wybierz obraz").pick_file()
         }
+        Pick::Json => dlg.add_filter("JSON", &["json"]).pick_file(),
         Pick::Open => dlg.add_filter("Projekt Kadr", &["kadr"]).pick_file(),
         Pick::Save(name) => dlg
             .add_filter("Projekt Kadr", &["kadr"])
@@ -41,6 +43,9 @@ pub fn pick(kind: Pick<'_>) -> Res<Vec<PathBuf>> {
             cmd.args(["--multiple", "--separator=\n"]);
         }
         Pick::One => {}
+        Pick::Json => {
+            cmd.arg("--file-filter=*.json");
+        }
         Pick::Open => {
             cmd.arg("--file-filter=*.kadr");
         }

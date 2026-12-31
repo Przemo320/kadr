@@ -44,7 +44,9 @@ impl InstallProgress {
     }
 }
 
-pub fn spawn_check(repaint: impl FnOnce() + Send + 'static) -> Receiver<Result<UpdateInfo, String>> {
+pub fn spawn_check(
+    repaint: impl FnOnce() + Send + 'static,
+) -> Receiver<Result<UpdateInfo, String>> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let res = fetch_latest();
@@ -95,7 +97,8 @@ pub fn is_newer(current: &str, latest: &str) -> bool {
 }
 
 fn is_allowed_github_download(url: &str) -> bool {
-    url.starts_with("https://github.com/") || url.starts_with("https://objects.githubusercontent.com/")
+    url.starts_with("https://github.com/")
+        || url.starts_with("https://objects.githubusercontent.com/")
 }
 
 fn pick_release_assets(
@@ -140,7 +143,7 @@ fn fetch_latest() -> Result<UpdateInfo, String> {
         &format!("User-Agent: Kadr/{APP_VERSION}"),
         "-H",
         "Accept: application/vnd.github+json",
-        RELEASES_API_URL,
+        &pp_updater::feed(RELEASES_API_URL),
     ]);
     hide_window(&mut cmd);
 
@@ -151,9 +154,7 @@ fn fetch_latest() -> Result<UpdateInfo, String> {
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         if err.contains("404") {
-            return Err(
-                "Nie znaleziono jeszcze opublikowanego wydania na GitHub Releases.".into(),
-            );
+            return Err("Nie znaleziono jeszcze opublikowanego wydania na GitHub Releases.".into());
         }
         return Err("Nie udało się połączyć z GitHub (brak sieci lub limit API).".into());
     }
@@ -161,6 +162,7 @@ fn fetch_latest() -> Result<UpdateInfo, String> {
     let val: serde_json::Value = serde_json::from_slice(&out.stdout)
         .map_err(|_| "Nieprawidłowa odpowiedź z GitHub API.".to_string())?;
 
+    let val = pp_updater::select(val)?;
     let latest = val
         .get("tag_name")
         .or_else(|| val.get("name"))
@@ -330,6 +332,7 @@ fn parse_sha256_sum(sums_text: &str, file_name: &str) -> Option<String> {
     None
 }
 
+#[cfg(test)]
 fn parse_certutil_sha256(stdout: &str) -> Option<String> {
     for line in stdout.lines() {
         let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
@@ -340,55 +343,19 @@ fn parse_certutil_sha256(stdout: &str) -> Option<String> {
     None
 }
 
-fn compute_sha256(path: &Path) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        let mut cmd = std::process::Command::new("certutil.exe");
-        cmd.arg("-hashfile").arg(path).arg("SHA256");
-        hide_window(&mut cmd);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("Nie udało się uruchomić weryfikacji SHA-256 ({e})."))?;
-        if !out.status.success() {
-            return Err("Weryfikacja SHA-256 zakończyła się błędem.".into());
-        }
-        parse_certutil_sha256(&String::from_utf8_lossy(&out.stdout))
-            .ok_or_else(|| "Nie udało się odczytać sumy SHA-256 pobranego pliku.".into())
-    }
-    #[cfg(not(windows))]
-    {
-        let out = std::process::Command::new("sha256sum")
-            .arg(path)
-            .output()
-            .map_err(|e| format!("Nie udało się uruchomić sha256sum ({e})."))?;
-        if !out.status.success() {
-            return Err("Weryfikacja SHA-256 zakończyła się błędem.".into());
-        }
-        String::from_utf8_lossy(&out.stdout)
-            .split_whitespace()
-            .next()
-            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()))
-            .map(|h| h.to_ascii_lowercase())
-            .ok_or_else(|| "Nie udało się odczytać sumy SHA-256 pobranego pliku.".into())
-    }
-}
-
 fn run_install(info: &UpdateInfo, emit: &impl Fn(InstallProgress)) -> Result<(), String> {
-    let url = info
-        .asset_url
-        .as_deref()
-        .ok_or_else(|| "To wydanie nie zawiera paczki Kadr-Portable-*.exe do auto-aktualizacji.".to_string())?;
+    let url = info.asset_url.as_deref().ok_or_else(|| {
+        "To wydanie nie zawiera paczki Kadr-Portable-*.exe do auto-aktualizacji.".to_string()
+    })?;
     let name = info
         .asset_name
         .as_deref()
         .ok_or_else(|| "Brak nazwy pliku aktualizacji w GitHub Releases.".to_string())?;
 
     let ver_clean = sanitize_ver(&info.latest);
-    let tmp_dir = std::env::temp_dir().join(format!("kadr-update-{ver_clean}"));
-    let _ = std::fs::remove_dir_all(&tmp_dir);
-    std::fs::create_dir_all(&tmp_dir)
-        .map_err(|e| format!("Nie udało się utworzyć folderu tymczasowego ({e})."))?;
-
+    pp_updater::check_name(name, "Kadr", &info.latest)?;
+    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let tmp_dir = tmp.path();
     let result = (|| -> Result<PathBuf, String> {
         let portable_path = tmp_dir.join(name);
         download_file_with_progress(url, &portable_path, info.asset_size, emit)?;
@@ -396,23 +363,17 @@ fn run_install(info: &UpdateInfo, emit: &impl Fn(InstallProgress)) -> Result<(),
         emit(InstallProgress::Verifying);
         verify_pe_magic(&portable_path)?;
 
-        if let Some(sha_url) = info.sha256_url.as_deref() {
-            let sums_path = tmp_dir.join("SHA256SUMS.txt");
-            if download_file_with_progress(sha_url, &sums_path, 0, &|_| {}).is_ok() {
-                if let Ok(sums_txt) = std::fs::read_to_string(&sums_path) {
-                    if let Some(expected) = parse_sha256_sum(&sums_txt, name) {
-                        let actual = compute_sha256(&portable_path)?;
-                        if actual != expected {
-                            return Err(
-                                "Suma kontrolna SHA-256 pobranego pliku nie zgadza się — przerwano aktualizację."
-                                    .into(),
-                            );
-                        }
-                    }
-                }
-            }
-        }
-
+        let sha_url = info.sha256_url.as_deref().ok_or("Brak SHA256SUMS.txt")?;
+        let sums = tmp_dir.join("SHA256SUMS.txt");
+        let sig = tmp_dir.join("SHA256SUMS.txt.sig");
+        download_file_with_progress(sha_url, &sums, 0, &|_| {})?;
+        download_file_with_progress(&format!("{sha_url}.sig"), &sig, 0, &|_| {})?;
+        pp_updater::verify(
+            &portable_path,
+            name,
+            &std::fs::read(sums).map_err(|e| e.to_string())?,
+            &std::fs::read(sig).map_err(|e| e.to_string())?,
+        )?;
         emit(InstallProgress::Extracting);
         let extract_dir = tmp_dir.join("extracted");
         let mut cmd = std::process::Command::new(&portable_path);
@@ -445,37 +406,7 @@ fn run_install(info: &UpdateInfo, emit: &impl Fn(InstallProgress)) -> Result<(),
     Ok(())
 }
 
-fn replace_exe_atomic(target_exe: &Path, staged_exe: &Path) -> Result<(), String> {
-    let dir = target_exe
-        .parent()
-        .ok_or_else(|| "Nieprawidłowa ścieżka katalogu aplikacji.".to_string())?;
-    let fname = target_exe
-        .file_name()
-        .ok_or_else(|| "Nieprawidłowa nazwa pliku wykonywalnego.".to_string())?
-        .to_string_lossy();
-    let new_exe = dir.join(format!("{fname}.new"));
-    let old_exe = dir.join(format!("{fname}.old"));
-
-    let _ = std::fs::remove_file(&new_exe);
-    let _ = std::fs::remove_file(&old_exe);
-
-    std::fs::copy(staged_exe, &new_exe).map_err(|e| {
-        format!("Nie można zapisać nowej wersji w folderze aplikacji (brak uprawnień?): {e}")
-    })?;
-
-    if let Err(e) = std::fs::rename(target_exe, &old_exe) {
-        let _ = std::fs::remove_file(&new_exe);
-        return Err(format!("Nie można podmienić działającego pliku aplikacji: {e}"));
-    }
-
-    if let Err(e) = std::fs::rename(&new_exe, target_exe) {
-        let _ = std::fs::rename(&old_exe, target_exe);
-        let _ = std::fs::remove_file(&new_exe);
-        return Err(format!("Błąd finalnej podmiany pliku (przywrócono poprzednią wersję): {e}"));
-    }
-    Ok(())
-}
-
+use pp_updater::replace_exe_atomic;
 fn update_uninstall_display_version(version: &str) {
     #[cfg(windows)]
     {
@@ -507,17 +438,14 @@ pub fn cleanup_old_exe() {
     if let Ok(exe) = std::env::current_exe() {
         if let (Some(dir), Some(name)) = (exe.parent(), exe.file_name()) {
             let s = name.to_string_lossy();
-            let _ = std::fs::remove_file(dir.join(format!("{s}.old")));
+
             let _ = std::fs::remove_file(dir.join(format!("{s}.new")));
         }
     }
 }
 
 pub fn relaunch(exe_path: &Path) -> Result<(), String> {
-    std::process::Command::new(exe_path)
-        .spawn()
-        .map_err(|e| format!("Nie udało się ponownie uruchomić aplikacji ({e})."))?;
-    Ok(())
+    pp_updater::launch(exe_path)
 }
 
 pub fn open_release_page(url: &str) {
@@ -596,7 +524,10 @@ mod tests {
         std::fs::write(&staged, b"NEW_BIN").unwrap();
         replace_exe_atomic(&target, &staged).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"NEW_BIN");
-        assert_eq!(std::fs::read(dir.path().join("kadr.exe.old")).unwrap(), b"OLD_BIN");
+        assert_eq!(
+            std::fs::read(dir.path().join("kadr.exe.old")).unwrap(),
+            b"OLD_BIN"
+        );
         assert!(!dir.path().join("kadr.exe.new").exists());
     }
 }

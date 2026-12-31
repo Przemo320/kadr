@@ -1,10 +1,15 @@
 [package]
 name = "kadr"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Kadr – grafiki do Google Play"
 [dependencies]
+pp-updater={path="../pp-core/pp-updater"}
+pp-win-chrome={path="../pp-core/pp-win-chrome"}
+zip = {version = "2.4", default-features=false, features=["deflate"]}
+arboard = "3.6"
+prost = "0.13"
 eframe = { version = "=0.31.1", default-features = false, features = ["glow","default_fonts","x11"] }
 image = { version = "0.25.8", default-features = false, features = ["jpeg","png","webp","bmp","ico"] }
 ab_glyph = "0.2"
