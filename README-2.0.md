@@ -28,4 +28,4 @@ Opcja --images zastępuje na czas eksportu obrazy o identycznych nazwach plików
 
 Eksport ogranicza liczbę slajdów i rozmiar PNG, kontroluje wymiary, zapisuje ikonę RGBA oraz pozostałe pliki RGB. Przezroczystość w zrzucie zegarka zostaje spłaszczona na czerni. PNG powstaje od nowa z deklaracją sRGB i bez EXIF. Nie jest wykonywana pełna konwersja nietypowych profili ICC. To kontrola techniczna plików. Kompletność wpisu, liczbę wymaganych grafik i treść należy sprawdzić w konsoli sklepu.
 
-Źródła wymagają folderu pp-core obok kadr-github. Do kompilacji Windows uruchom build_release.ps1. W zestawie z kodem znajduje się też przykład dwujęzycznego JSON.
+Do kompilacji Windows uruchom build_release.ps1. W zestawie z kodem znajduje się też przykład dwujęzycznego JSON.

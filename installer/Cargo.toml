@@ -17,7 +17,6 @@ name = "kadr-portable"
 path = "src/bin/kadr_portable.rs"
 
 [dependencies]
-pp-installer={path="../../pp-core/pp-installer"}
 sha2 = "0.10"
 hex = "0.4"
 
