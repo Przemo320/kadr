@@ -185,7 +185,7 @@ impl Studio {
             }
             show_image(ui, tex, poster, if self.view == View::Icon { 0 } else { 3 });
             if !ui.ctx().wants_keyboard_input() && ui.input(|i| i.key_down(eframe::egui::Key::G)) {
-                let pen = Stroke::new(1., Color32::from_white_alpha(190));
+                let pen = Stroke::new(1_f32, Color32::from_white_alpha(190));
                 for f in [0.05, 1. / 3., 2. / 3., 0.95] {
                     let q = poster.lerp_inside(vec2(f, f));
                     ui.painter().vline(q.x, poster.y_range(), pen);

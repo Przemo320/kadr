@@ -25,6 +25,7 @@ pub enum Popup {
     Waiting(Receiver<Res<PathBuf>>),
     Done(PathBuf),
     Update(crate::updater::UpdateInfo),
+    Recovery(PathBuf),
     Error(String),
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,6 +75,8 @@ pub struct Studio {
     allow_close: bool,
     splash_start: Option<Instant>,
     chrome_applied: bool,
+    live_ui: bool,
+    last_ui: Option<crate::workflow::UiState>,
 }
 
 impl Studio {
@@ -121,6 +124,8 @@ impl Studio {
             allow_close: false,
             splash_start: None,
             chrome_applied: false,
+            live_ui: false,
+            last_ui: None,
         }
     }
     pub fn start_eyedropper(&mut self, ctx: &Context, target: PickTarget) {
@@ -157,7 +162,11 @@ impl Studio {
     }
     pub fn new_with_splash(ctx: &Context) -> Self {
         let mut s = Self::new(ctx);
+        s.live_ui = true;
         s.splash_start = Some(Instant::now());
+        if let Some(path) = crate::workflow::latest_recovery() {
+            s.popup = Some(Popup::Recovery(path));
+        }
         s.start_update_check(ctx, false);
         s
     }
@@ -553,6 +562,17 @@ impl Studio {
                             proceed = true;
                         }
                     }
+                    Popup::Recovery(path) => {
+                        title(ui, "Znaleziono kopię awaryjną");
+                        ui.label("Wykryto zapisaną sesję z poprzedniego uruchomienia.");
+                        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                            ui.add_space(4.);
+                            ui.label(RichText::new(name).color(ACC));
+                        }
+                        let (a, b) = actions(ui, "Ignoruj", "Otwórz kopię");
+                        keep = !a;
+                        proceed = b;
+                    }
                     Popup::Error(message) => {
                         title(ui, "Sprawdź dane");
                         ScrollArea::vertical().max_height(280.).show(ui, |ui| {
@@ -876,6 +896,9 @@ impl Studio {
                     }
                 }
                 Popup::Done(dir) if proceed => dialog::folder(&dir)?,
+                Popup::Recovery(path) if proceed => {
+                    self.apply(ctx, Action::Open(Some(path)))?;
+                }
                 Popup::Update(info) if proceed => {
                     if info.available && info.asset_url.is_some() {
                         self.start_update_install(ctx, info.clone());
@@ -1422,6 +1445,31 @@ pub enum Import {
 
 impl eframe::App for Studio {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.frame(ctx)
+        self.frame(ctx);
+        if self.live_ui {
+            let (inner, outer, maxd) = ctx.input(|i| {
+                let vp = i.viewport();
+                (vp.inner_rect, vp.outer_rect, vp.maximized.unwrap_or(false))
+            });
+            if !maxd {
+                if let Some(r) = inner {
+                    if r.width() >= 960.0 && r.height() >= 568.0 {
+                        self.last_ui = Some(crate::workflow::UiState {
+                            width: r.width(),
+                            height: r.height(),
+                            x: outer.map(|o| o.left()),
+                            y: outer.map(|o| o.top()),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.live_ui {
+            if let Some(ref st) = self.last_ui {
+                crate::workflow::save_ui_state(st);
+            }
+        }
     }
 }

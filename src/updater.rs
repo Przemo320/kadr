@@ -393,21 +393,26 @@ fn run_install(info: &UpdateInfo, emit: &impl Fn(InstallProgress)) -> Result<(),
         emit(InstallProgress::Verifying);
         verify_pe_magic(&portable_path)?;
 
-        if let Some(sha_url) = info.sha256_url.as_deref() {
-            let sums_path = tmp_dir.join("SHA256SUMS.txt");
-            if download_file_with_progress(sha_url, &sums_path, 0, &|_| {}).is_ok() {
-                if let Ok(sums_txt) = std::fs::read_to_string(&sums_path) {
-                    if let Some(expected) = parse_sha256_sum(&sums_txt, name) {
-                        let actual = compute_sha256(&portable_path)?;
-                        if actual != expected {
-                            return Err(
-                                "Suma kontrolna SHA-256 pobranego pliku nie zgadza się — przerwano aktualizację."
-                                    .into(),
-                            );
-                        }
-                    }
-                }
-            }
+        let sha_url = info.sha256_url.as_deref().ok_or_else(|| {
+            "To wydanie nie zawiera pliku SHA256SUMS.txt — przerwano aktualizację ze względów bezpieczeństwa."
+                .to_string()
+        })?;
+        let sums_path = tmp_dir.join("SHA256SUMS.txt");
+        download_file_with_progress(sha_url, &sums_path, 0, &|_| {}).map_err(|_| {
+            "Nie udało się pobrać pliku SHA256SUMS.txt — przerwano aktualizację.".to_string()
+        })?;
+        let sums_txt = std::fs::read_to_string(&sums_path).map_err(|e| {
+            format!("Nie udało się odczytać pliku SHA256SUMS.txt ({e}) — przerwano aktualizację.")
+        })?;
+        let expected = parse_sha256_sum(&sums_txt, name).ok_or_else(|| {
+            format!("Plik SHA256SUMS.txt nie zawiera sumy dla {name} — przerwano aktualizację.")
+        })?;
+        let actual = compute_sha256(&portable_path)?;
+        if actual != expected {
+            return Err(
+                "Suma kontrolna SHA-256 pobranego pliku nie zgadza się — przerwano aktualizację."
+                    .into(),
+            );
         }
         emit(InstallProgress::Extracting);
         let extract_dir = tmp_dir.join("extracted");

@@ -19,8 +19,73 @@ pub struct Tools {
     pending: Option<mpsc::Receiver<Res<Vec<u8>>>>,
     saving: Option<mpsc::Receiver<Res<()>>>,
 }
+pub fn app_data_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+            return PathBuf::from(base).join("Kadr");
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+            return PathBuf::from(base).join("kadr");
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            return PathBuf::from(home).join(".local/share/kadr");
+        }
+    }
+    std::env::temp_dir().join("Kadr")
+}
 pub fn recovery() -> PathBuf {
-    std::env::temp_dir().join("Kadr-Recovery")
+    app_data_dir().join("Recovery")
+}
+pub fn latest_recovery() -> Option<PathBuf> {
+    let entries = std::fs::read_dir(recovery()).ok()?;
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("kadr")) {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            if meta.len() == 0 {
+                return None;
+            }
+            Some((meta.modified().ok()?, p))
+        })
+        .max_by_key(|(t, _)| *t)
+        .map(|(_, p)| p)
+}
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct UiState {
+    pub width: f32,
+    pub height: f32,
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+}
+fn ui_state_path() -> PathBuf {
+    app_data_dir().join("ui_state.json")
+}
+pub fn load_ui_state() -> Option<UiState> {
+    let raw = std::fs::read(ui_state_path()).ok()?;
+    let st: UiState = serde_json::from_slice(&raw).ok()?;
+    if st.width < 960.0 || st.height < 568.0 || st.width > 10000.0 || st.height > 10000.0 {
+        return None;
+    }
+    Some(st)
+}
+pub fn save_ui_state(st: &UiState) {
+    if st.width < 960.0 || st.height < 568.0 {
+        return;
+    }
+    let dir = app_data_dir();
+    if std::fs::create_dir_all(&dir).is_ok() {
+        if let Ok(json) = serde_json::to_vec(st) {
+            let _ = std::fs::write(ui_state_path(), json);
+        }
+    }
 }
 impl Default for Tools {
     fn default() -> Self {

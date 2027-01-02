@@ -40,9 +40,6 @@ impl Source {
     pub fn size(&self) -> String {
         format!("{} × {}", self.img.width(), self.img.height())
     }
-    pub fn opaque(&self) -> bool {
-        self.img.pixels().iter().all(|c| c.alpha() == 255)
-    }
     pub fn new(name: String, raw: Vec<u8>, remaining: u64) -> Res<Self> {
         if raw.len() > FILE_LIMIT {
             return Err("Plik przekracza 32 MB".into());
